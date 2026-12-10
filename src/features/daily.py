@@ -1,13 +1,18 @@
 import pandas as pd
 
-from src.config import CONFIG
-from src.db import read
+from src.config import CONFIG, FEATURES_DIR
+from src.db import read, write
+from src.text.style import PATTERNS
 from src.text.topics import topic_names
+from src.utils import files
 
 DENSE = pd.Timedelta(days=1.5)  # player points closer than this are daily or finer data
 WEEK_RULES = {"players": "mean", "patch": "max"}  # weekly(): other columns are counts (summed)
 TEXT_LANGUAGES = ["en", "ru", "zh"]  # detected text languages with own columns; the rest: other
 COMPLETE = 0.95  # share of Steam's review count from which a language counts as fully collected
+TEXT_COUNTS = FEATURES_DIR / "daily_text_counts.parquet"  # cache of read.daily_text_features
+TEXT_MARK = "text_features"  # meta.watermarks: reviews flagged up to here are counted in the cache
+TEXT_FEATURES = [*PATTERNS, "under_2h", "steam_purchase", "free_copy", "early_access", "steam_deck"]
 
 
 def daily_series(appids=None, since=None) -> pd.DataFrame:
@@ -41,6 +46,49 @@ def daily_topics(appids=None, since=None) -> pd.DataFrame:
         index=["appid", "day"], columns="topic_id", values="n", aggfunc="sum", fill_value=0
     )
     return _calendar(wide.astype("int32"), until)
+
+
+def daily_text_features(appids=None, since=None) -> pd.DataFrame:
+    """Daily counts and shares of text and review features for kept reviews, from the cache
+    that update_text_features() keeps (the pipeline updates it)."""
+    until = _until()
+    counts = pd.read_parquet(TEXT_COUNTS)
+    keep = counts["day"] < until.tz_localize(None)
+    if appids is not None:
+        keep &= counts["appid"].isin(list(appids))
+    if since is not None:
+        keep &= counts["day"] >= pd.Timestamp(since).tz_localize(None).floor("D")
+    counts = _calendar(counts[keep].set_index(["appid", "day"]).sort_index(), until)
+    for feature in TEXT_FEATURES:
+        eligible = counts[f"n_{feature}_eligible"].where(counts[f"n_{feature}_eligible"] > 0)
+        counts[f"{feature}_share"] = counts[f"n_{feature}"] / eligible
+    return counts
+
+
+def update_text_features(full=False) -> int:
+    """Recount text features for changed game-days; returns how many were counted."""
+    mark = read.latest_flag()  # before counting
+    since = read.watermark(TEXT_MARK) if TEXT_COUNTS.exists() and not full else None
+    if since is None:
+        counts = read.daily_text_features()
+    else:
+        days = read.changed_review_days(since - read.FLAG_MARGIN)
+        cached = pd.read_parquet(TEXT_COUNTS)
+        if len(days) > 0.5 * len(cached):
+            return update_text_features(full=True)
+        changed = pd.MultiIndex.from_frame(cached[["appid", "day"]]).isin(
+            pd.MultiIndex.from_frame(days[["appid", "day"]])
+        )
+        fresh = read.daily_text_features(days=days) if len(days) else cached.iloc[:0]
+        counts = pd.concat([cached[~changed], fresh], ignore_index=True)
+    counts = counts.sort_values(["appid", "day"], ignore_index=True)
+    TEXT_COUNTS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = TEXT_COUNTS.with_suffix(".tmp")
+    counts.to_parquet(tmp)
+    files.replace(tmp, TEXT_COUNTS)
+    if mark is not None:
+        write.set_watermark(TEXT_MARK, mark)
+    return len(counts) if since is None else len(days)
 
 
 def label_counts(topic_counts: pd.DataFrame) -> pd.DataFrame:

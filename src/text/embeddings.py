@@ -12,8 +12,6 @@ from src.config import EMBEDDINGS_DIR
 from src.db import read, write
 from src.utils import files
 
-MARGIN = pd.Timedelta(hours=1)
-
 
 class Embeddings:
     """Review vectors of one model in data/embeddings/<model>/part-*.parquet.
@@ -115,7 +113,7 @@ def embed_new(model: str, encoder, prompt="", batch=128, part_size=20_000) -> in
         columns=["recommendation_id", "updated_at"],
         only_kept=True,
         skip_short=True,
-        flagged_since=None if since is None else since - MARGIN,
+        flagged_since=None if since is None else since - read.FLAG_MARGIN,
         flag_columns=["flagged_at"],
     )
     embedded = emb.index[["recommendation_id", "updated_at"]].rename(

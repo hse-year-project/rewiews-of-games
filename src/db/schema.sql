@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS core.reviews (
 );
 CREATE INDEX IF NOT EXISTS reviews_app_lang_created ON core.reviews (appid, language, created_at);
 CREATE INDEX IF NOT EXISTS reviews_author ON core.reviews (author_steamid);
+CREATE INDEX IF NOT EXISTS reviews_app_created ON core.reviews (appid, created_at);
 
 CREATE TABLE IF NOT EXISTS core.review_summaries (
     appid             integer NOT NULL,

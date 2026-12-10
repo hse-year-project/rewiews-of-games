@@ -2,6 +2,7 @@ import pandas as pd
 
 from src.clean.rules import FLAG_COLUMNS
 from src.db.connection import connect
+from src.text import style
 
 FETCH_ROWS = 200_000  # rows turned into a DataFrame at a time (keeps big reads small in memory)
 TIMESTAMPTZ = 1184  # Postgres type id
@@ -93,6 +94,9 @@ def rules_changed(rules_hash: str) -> bool:
     return bool(_select(query, (rules_hash,)).iloc[0, 0])
 
 
+FLAG_MARGIN = pd.Timedelta(hours=1)  # overlap when reading after a watermark
+
+
 def watermark(name: str):
     """Last stored time for `name` (write.set_watermark), None if never set."""
     found = _select("SELECT value FROM meta.watermarks WHERE name = %s", (name,))
@@ -143,6 +147,123 @@ def daily_topics(appids=None, since=None, until=None) -> pd.DataFrame:
         since,
         until,
     )
+
+
+def daily_text_features(appids=None, since=None, until=None, days=None) -> pd.DataFrame:
+    """Count text and review features per game and UTC day, using kept reviews only.
+    days: only these game-days (frame with appid, day), e.g. from changed_review_days()."""
+    conditions, params = _filters(appids, since=since, until=until, time_column="r.created_at")
+    conditions.append("f.keep")
+    only_days = ""
+    if days is not None:
+        params["day_appids"] = [int(a) for a in days["appid"]]
+        params["day_starts"] = [pd.Timestamp(d).to_pydatetime() for d in days["day"]]
+        only_days = (
+            "JOIN unnest(%(day_appids)s::int[], %(day_starts)s::timestamp[]) AS d(appid, day) "
+            "ON r.appid = d.appid AND r.created_at >= d.day AT TIME ZONE 'UTC' "
+            "AND r.created_at < (d.day + interval '1 day') AT TIME ZONE 'UTC' "
+        )
+    select = [
+        "r.appid",
+        "date_trunc('day', r.created_at AT TIME ZONE 'UTC') AS day",
+        "count(*) AS n_reviews",
+    ]
+
+    for feature in style.PATTERNS:
+        eligible, match = _style_conditions(feature, params)
+        select.extend(
+            [
+                f"count(*) FILTER (WHERE {eligible}) AS n_{feature}_eligible",
+                f"count(*) FILTER (WHERE {match}) AS n_{feature}",
+            ]
+        )
+
+    review_fields = {
+        "under_2h": (
+            "r.author_playtime_at_review IS NOT NULL",
+            "r.author_playtime_at_review < 120",
+        ),
+        "steam_purchase": ("r.steam_purchase IS NOT NULL", "r.steam_purchase IS TRUE"),
+        "free_copy": ("r.received_for_free IS NOT NULL", "r.received_for_free IS TRUE"),
+        "early_access": (
+            "r.written_during_early_access IS NOT NULL",
+            "r.written_during_early_access IS TRUE",
+        ),
+        "steam_deck": (
+            "r.primarily_steam_deck IS NOT NULL",
+            "r.primarily_steam_deck IS TRUE",
+        ),
+    }
+    for feature, (eligible, match) in review_fields.items():
+        select.extend(
+            [
+                f"count(*) FILTER (WHERE {eligible}) AS n_{feature}_eligible",
+                f"count(*) FILTER (WHERE {match}) AS n_{feature}",
+            ]
+        )
+
+    query = (
+        f"SELECT {', '.join(select)} "
+        "FROM core.reviews r JOIN clean.review_flags f USING (recommendation_id) "
+        f"{only_days}{_where(conditions)} GROUP BY 1, 2"
+    )
+    return _select(query, params)
+
+
+def changed_review_days(since) -> pd.DataFrame:
+    """Game-days (UTC day of created_at) with a review flagged after `since`: appid, day."""
+    return _select(
+        "SELECT DISTINCT r.appid, date_trunc('day', r.created_at AT TIME ZONE 'UTC') AS day "
+        "FROM core.reviews r JOIN clean.review_flags f USING (recommendation_id) "
+        "WHERE f.flagged_at > %(since)s",
+        {"since": _utc(since)},
+    )
+
+
+def latest_flag():
+    """Newest flagged_at in clean.review_flags (None when nothing is flagged)."""
+    found = _select("SELECT max(flagged_at) AS value FROM clean.review_flags")
+    value = found["value"].iloc[0]
+    return None if pd.isna(value) else value
+
+
+def reviews_without_topic() -> pd.DataFrame:
+    """Kept reviews that have no topic yet: recommendation_id, appid, is_short."""
+    return _select(
+        "SELECT r.recommendation_id, r.appid, f.is_short "
+        "FROM core.reviews r JOIN clean.review_flags f USING (recommendation_id) "
+        "LEFT JOIN analysis.review_topics rt USING (recommendation_id) "
+        "WHERE f.keep AND rt.recommendation_id IS NULL"
+    )
+
+
+def _style_conditions(feature: str, params: dict) -> tuple[str, str]:
+    """Build the language filter and match condition for one fixed style feature."""
+    if feature == "shouting":
+        upper = "length(regexp_replace(COALESCE(r.review, ''), '[^A-ZА-ЯЁ]', '', 'g'))"
+        letters = "length(regexp_replace(COALESCE(r.review, ''), '[^A-Za-zА-Яа-яЁё]', '', 'g'))"
+        eligible = "f.text_language IN ('en', 'ru')"
+        return eligible, f"({eligible} AND {upper} >= 4 AND {upper} >= 0.7 * {letters})"
+
+    patterns = style.PATTERNS[feature]
+    if "*" in patterns:
+        key = f"style_{feature}"
+        params[key] = patterns["*"]
+        return "TRUE", f"COALESCE(r.review, '') ~* %({key})s"
+
+    eligible_params = []
+    matches = []
+    for language, pattern in patterns.items():
+        lang_key = f"style_{feature}_{language}_lang"
+        pattern_key = f"style_{feature}_{language}"
+        params[lang_key] = language
+        params[pattern_key] = pattern
+        eligible_params.append(f"%({lang_key})s")
+        matches.append(
+            f"(f.text_language = %({lang_key})s AND COALESCE(r.review, '') ~* %({pattern_key})s)"
+        )
+    eligible = f"f.text_language IN ({', '.join(eligible_params)})"
+    return eligible, "(" + " OR ".join(matches) + ")"
 
 
 def _daily(keys, values, join, appids, since, until) -> pd.DataFrame:

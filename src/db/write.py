@@ -67,9 +67,10 @@ def add_review_topics(review_topics):
     with connect() as conn:
         cur = conn.cursor()
         _bulk_upsert(cur, "analysis.review_topics", review_topics, ["recommendation_id"])
-        cur.execute(
-            "UPDATE analysis.topics t SET n_reviews = "
-            "(SELECT count(*) FROM analysis.review_topics rt WHERE rt.topic_id = t.topic_id)"
+        cur.execute(  # one pass over the assignments, not one per topic
+            "UPDATE analysis.topics t SET n_reviews = coalesce(c.n, 0) FROM analysis.topics t2 "
+            "LEFT JOIN (SELECT topic_id, count(*) AS n FROM analysis.review_topics GROUP BY 1) c "
+            "USING (topic_id) WHERE t.topic_id = t2.topic_id"
         )
 
 
