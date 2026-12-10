@@ -18,6 +18,9 @@ news:
 store_details:
   country_codes: [us, ru, cn, tw]
 
+dataset:
+  until_date: 2026-11-08
+
 cleaning:
   min_chars: 3                # shorter after strip -> empty (Chinese text exempt)
   junk_min_letter_ratio: 0.3  # letters / non-space chars below this -> junk

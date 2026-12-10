@@ -20,7 +20,7 @@ def daily_series(appids=None, since=None) -> pd.DataFrame:
     n_positive, positive (👍 share, NaN without reviews), players (mean online, NaN without
     daily data), patch (a patch or update was published that day).
     """
-    until = _today()
+    until = _until()
     counts = read.daily_reviews(appids, since, until)
     by_language = _counts_by(counts, "language", CONFIG.reviews.languages, "n_")
     by_text = _counts_by(counts, "text_language", TEXT_LANGUAGES, "text_")
@@ -35,7 +35,7 @@ def daily_series(appids=None, since=None) -> pd.DataFrame:
 
 def daily_topics(appids=None, since=None) -> pd.DataFrame:
     """Kept reviews per game and UTC day (rows, as in daily_series) and topic_id (columns)."""
-    until = _today()
+    until = _until()
     counts = read.daily_topics(appids, since, until)
     wide = counts.pivot_table(
         index=["appid", "day"], columns="topic_id", values="n", aggfunc="sum", fill_value=0
@@ -139,16 +139,22 @@ def _counts_by(counts, column, values, prefix) -> pd.DataFrame:
     return wide
 
 
+def _until() -> pd.Timestamp:
+    """Return the first day to leave out: today or the day after the configured cutoff."""
+    cutoff = CONFIG.dataset.until_date
+    if cutoff is None:
+        return _today()
+    return min(_today(), pd.Timestamp(cutoff, tz="UTC") + pd.Timedelta(days=1))
+
+
 def _today() -> pd.Timestamp:
     return pd.Timestamp.now(tz="UTC").normalize()
 
 
-def _calendar(counts: pd.DataFrame, today: pd.Timestamp) -> pd.DataFrame:
-    """Counts (index appid, day) on every day from each game's first day to its last fully
-    collected day; days without rows are 0.
+def _calendar(counts: pd.DataFrame, until: pd.Timestamp) -> pd.DataFrame:
+    """Fill each game's calendar with daily counts; days without reviews get zero.
 
-    Last fully collected day: the day before collection(...)["collected_at"] (that day is
-    partial), or its last review day if unknown; never today.
+    Stop before `until` and before the latest collection day, which may be incomplete.
     """
     if counts.empty:
         return counts
@@ -156,7 +162,7 @@ def _calendar(counts: pd.DataFrame, today: pd.Timestamp) -> pd.DataFrame:
     collected = collection(days.index)["collected_at"]
     collected = collected.dt.tz_convert(None).dt.floor("D") - pd.Timedelta(days=1)
     last = collected.reindex(days.index).fillna(days["max"])
-    last = last.clip(upper=today.tz_localize(None) - pd.Timedelta(days=1))
+    last = last.clip(upper=until.tz_localize(None) - pd.Timedelta(days=1))
     index = pd.MultiIndex.from_frame(
         pd.concat(
             pd.DataFrame({"appid": appid, "day": pd.date_range(days.loc[appid, "min"], end)})

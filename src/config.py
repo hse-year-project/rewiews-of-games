@@ -61,11 +61,16 @@ class Cleaning(BaseModel):
     short_han: int
 
 
+class Dataset(BaseModel):
+    until_date: date | None
+
+
 class Config(BaseModel):
     http: Http
     reviews: Reviews
     news: News
     store_details: StoreDetails
+    dataset: Dataset
     cleaning: Cleaning
 
 

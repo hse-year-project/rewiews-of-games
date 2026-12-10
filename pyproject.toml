@@ -7,6 +7,7 @@ dependencies = [
     "bertopic>=0.17.4",
     "httpx>=0.28.1",
     "jieba>=0.42.1",
+    "lightgbm>=4.7.0",
     "lingua-language-detector>=2.2.0",
     "pandas>=3.0.6",
     "psycopg[binary]>=3.3.6",
