@@ -41,9 +41,14 @@ dev = [
     "httpx2>=2.16.0",
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
+    "mypy>=2.4.1",
     "nbstripout>=0.9.1",
     "pytest>=9.1.1",
     "ruff>=0.16.10",
+]
+ui = [
+    "httpx>=0.28.1",
+    "streamlit>=1.69.0",
 ]
 
 [tool.uv]
@@ -61,6 +66,22 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["src"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/service"]
+plugins = ["pydantic.mypy"]
+strict = true
+follow_imports = "silent"  # strict for the service, not for the pipeline modules it imports
+
+[[tool.mypy.overrides]]
+module = ["lightgbm.*", "pandas.*", "pyarrow.*", "sklearn.*"]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 [tool.uv.build-backend]
 module-name = "src"

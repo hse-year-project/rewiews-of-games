@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from src.service.api.deps import CurrentUser, SessionDep
+from src.service.api.deps import AdminUser, CurrentUser, SessionDep
 from src.service.schemas.common import errors
 from src.service.schemas.forecast import DeletedOut, HistoryPage, PredictionOut
 from src.service.services import history
@@ -10,7 +10,12 @@ from src.service.services import history
 router = APIRouter(prefix="/history", tags=["history"])
 
 
-@router.get("", response_model=HistoryPage, summary="Your predictions", responses=errors(401))
+@router.get(
+    "",
+    response_model=HistoryPage,
+    summary="Your predictions (an admin's: everyone's)",
+    responses=errors(401),
+)
 def history_page(
     session: SessionDep,
     user: CurrentUser,
@@ -34,7 +39,10 @@ def history_item(prediction_id: int, session: SessionDep, user: CurrentUser) -> 
 
 
 @router.delete(
-    "", response_model=DeletedOut, summary="Delete your predictions", responses=errors(401)
+    "",
+    response_model=DeletedOut,
+    summary="Delete all predictions (admin)",
+    responses=errors(401, 403),
 )
-def delete_history(session: SessionDep, user: CurrentUser) -> DeletedOut:
-    return DeletedOut(deleted=history.remove(session, user))
+def delete_history(session: SessionDep, admin: AdminUser) -> DeletedOut:
+    return DeletedOut(deleted=history.remove(session))

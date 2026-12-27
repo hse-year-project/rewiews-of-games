@@ -10,7 +10,9 @@ class ErrorOut(BaseModel):
 
 DESCRIPTIONS = {
     401: "Missing, invalid or expired token",
+    403: "The user lacks the admin role",
     404: "Not found",
+    409: "Conflict",
     503: "No model loaded",
 }
 

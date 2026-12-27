@@ -4,8 +4,6 @@ from typing import Any, Protocol
 
 import pandas as pd
 
-from src.models.registry import list_versions, load_version
-
 
 class Forecaster(Protocol):
     """A loaded model version (src.models.registry.Version, or a fake in tests)."""
@@ -22,16 +20,3 @@ class Forecaster(Protocol):
 
 
 Loader = Callable[[Path], Forecaster]
-
-
-def load_model(
-    model_dir: Path, version: str | None, loader: Loader = load_version
-) -> Forecaster | None:
-    """The named version, or the newest; None if there is no version."""
-    if version:
-        path = model_dir / version
-        if not (path / "meta.json").exists():
-            raise FileNotFoundError(f"model version {version} not found in {model_dir}")
-        return loader(path)
-    versions = list_versions(model_dir)
-    return loader(versions[-1]) if versions else None

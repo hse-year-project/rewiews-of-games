@@ -32,5 +32,20 @@ services:
     volumes:
       - ./data/weights:/app/data/weights:ro
 
+  # The web interface: http://localhost:8501
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+      API_PUBLIC_URL: http://localhost:${API_PORT:-8000}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${UI_PORT:-8501}:8501"
+
 volumes:
   pgdata:

@@ -15,8 +15,16 @@ class Unauthorized(ServiceError):
     status_code, code = 401, "not_authenticated"
 
 
+class Forbidden(ServiceError):
+    status_code, code = 403, "forbidden"
+
+
 class NotFound(ServiceError):
     status_code, code = 404, "not_found"
+
+
+class Conflict(ServiceError):
+    status_code, code = 409, "conflict"
 
 
 class Unavailable(ServiceError):
