@@ -16,5 +16,21 @@ services:
       interval: 5s
       retries: 10
 
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      MODEL_DIR: /app/data/weights
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./data/weights:/app/data/weights:ro
+
 volumes:
   pgdata:

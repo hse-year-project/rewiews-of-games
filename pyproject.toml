@@ -4,21 +4,13 @@ version = "0.1.0"
 description = "Steam reviews sentiment: data collection, parsing and cleaning"
 requires-python = ">=3.12"
 dependencies = [
-    "bertopic>=0.17.4",
-    "httpx>=0.28.1",
-    "jieba>=0.42.1",
     "lightgbm>=4.7.0",
-    "lingua-language-detector>=2.2.0",
     "pandas>=3.0.6",
     "psycopg[binary]>=3.3.6",
     "pyarrow>=26.0.1",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
     "pyyaml>=6.0.3",
-    "sentence-transformers>=6.2.0",
-    "statsmodels>=0.15.0",
-    "torch>=2.15.0",
-    "tqdm>=4.70.1",
 ]
 
 
@@ -27,7 +19,26 @@ requires = ["uv_build>=0.12.23,<0.13.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
+pipeline = [
+    "bertopic>=0.17.4",
+    "httpx>=0.28.1",
+    "jieba>=0.42.1",
+    "lingua-language-detector>=2.2.0",
+    "sentence-transformers>=6.2.0",
+    "statsmodels>=0.15.0",
+    "torch>=2.15.0",
+    "tqdm>=4.70.1",
+]
+service = [
+    "alembic>=1.20.1",
+    "fastapi>=0.166.0",
+    "pwdlib[bcrypt]>=0.4.2",
+    "pyjwt>=2.15.1",
+    "sqlalchemy>=2.1.10",
+    "uvicorn[standard]>=0.56.0",
+]
 dev = [
+    "httpx2>=2.16.0",
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
     "nbstripout>=0.9.1",
@@ -35,8 +46,12 @@ dev = [
     "ruff>=0.16.10",
 ]
 
+[tool.uv]
+default-groups = ["dev", "pipeline", "service"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 100
@@ -44,7 +59,9 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
 
 [tool.uv.build-backend]
-module-name = "src"   # the package is the src/ folder itself: `from src.db import read`
+module-name = "src"
 module-root = ""

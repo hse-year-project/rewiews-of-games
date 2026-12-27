@@ -1,15 +1,12 @@
-# secrets
 .env
 
-# data (raw API dumps, local exports)
-/data/
+/data/*
+!/data/weights/
 
-# python
 .venv/
 __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
 
-# jupyter
 .ipynb_checkpoints/
