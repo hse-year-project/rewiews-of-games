@@ -16,5 +16,36 @@ services:
       interval: 5s
       retries: 10
 
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      MODEL_DIR: /app/data/weights
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./data/weights:/app/data/weights:ro
+
+  # The web interface: http://localhost:8501
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+      API_PUBLIC_URL: http://localhost:${API_PORT:-8000}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${UI_PORT:-8501}:8501"
+
 volumes:
   pgdata:
